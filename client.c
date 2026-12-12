@@ -1,35 +1,36 @@
 #include "common.h"
 
-int main(int argc, char *argv[])
+int main(void)
 {
-    int writefd;
-    char buff[MAX_BUFF];
-    const char *client_id = (argc > 1) ? argv[1] : "1";
+    my_message_t message;
+    key_t key;
+    int msgid;
+    int length;
+    pid_t pid = getpid();
 
-    printf("FIFO Client %s запущен...\n", client_id);
+    printf("Message Queue Client [PID = %d] запущен...\n", pid);
 
-    if ((writefd = open(FIFO_NAME, O_WRONLY)) < 0)
+    if ((key = ftok("server", 'A')) < 0)
     {
-        fprintf(stderr, "%s: Невозможно открыть FIFO (%s)\n", __FILE__, strerror(errno));
+        fprintf(stderr, "%s: Невозможно получить ключ (%s)\n", __FILE__, strerror(errno));
         exit(-1);
     }
 
-    for (int i = 1; i <= 5; i++)
+    if ((msgid = msgget(key, 0)) < 0)
     {
-        time_t now = time(NULL);
-        int msglen = snprintf(buff, MAX_BUFF, "[Клиент %s | сообщение %d] %s", client_id, i, ctime(&now));
-
-        if (write(writefd, buff, msglen) != msglen)
-        {
-            fprintf(stderr, "%s: Ошибка записи в FIFO (%s)\n", __FILE__, strerror(errno));
-            close(writefd);
-            exit(-2);
-        }
-        sleep(5);
+        fprintf(stderr, "%s: Невозможно получить доступ к очереди (%s)\n", __FILE__, strerror(errno));
+        exit(-2);
     }
 
-    close(writefd);
-    printf("FIFO Client %s завершил работу.\n", client_id);
+    message.mtype = (long)pid;
+    length = snprintf(message.buff, MAXBUF, "Привет от клиента с PID %d!\n", pid);
+
+    if (msgsnd(msgid, (void *)&message, length, 0) < 0)
+    {
+        fprintf(stderr, "%s: Ошибка записи сообщения в очередь (%s)\n", __FILE__, strerror(errno));
+        exit(-3);
+    }
+
     return 0;
 }
 EOF
