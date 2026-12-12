@@ -1,52 +1,45 @@
-
 #include "common.h"
 
 int main(void)
 {
-    int readfd;
+    key_t key;
+    my_message_t message;
+    int msgid;
     ssize_t n;
-    char buff[MAX_BUFF];
-    time_t start_time;
 
-    printf("FIFO Server запущен (работает 30 сек)...\n");
+    printf("Message Queue Server запущен...\n");
 
-    unlink(FIFO_NAME);
-    if (mkfifo(FIFO_NAME, 0666) < 0)
+    if ((key = ftok("server", 'A')) < 0)
     {
-        fprintf(stderr, "%s: Невозможно создать FIFO (%s)\n", __FILE__, strerror(errno));
+        fprintf(stderr, "%s: Невозможно получить ключ (%s)\n", __FILE__, strerror(errno));
         exit(-1);
     }
 
-    if ((readfd = open(FIFO_NAME, O_RDONLY | O_NONBLOCK)) < 0)
+    if ((msgid = msgget(key, PERM | IPC_CREAT)) < 0)
     {
-        fprintf(stderr, "%s: Невозможно открыть FIFO (%s)\n", __FILE__, strerror(errno));
-        exit(-2);
+        fprintf(stderr, "%s: Невозможно создать очередь (%s)\n", __FILE__, strerror(errno));
+        exit(-1);
     }
 
-    start_time = time(NULL);
-    while (difftime(time(NULL), start_time) < 30.0)
+    for (int i = 0; i < 3; i++)
     {
-        n = read(readfd, buff, MAX_BUFF);
-        if (n > 0)
+        n = msgrcv(msgid, &message, sizeof(message.buff), 0, 0);
+        if (n < 0)
         {
-            if (write(1, buff, n) != n)
-            {
-                fprintf(stderr, "%s: Ошибка вывода (%s)\n", __FILE__, strerror(errno));
-                exit(-3);
-            }
+            fprintf(stderr, "%s: Ошибка чтения сообщения (%s)\n", __FILE__, strerror(errno));
+            exit(-2);
         }
-        usleep(100000);
+        message.buff[n] = '\0';
+        printf("Получено от клиента [PID = %ld]: %s", message.mtype, message.buff);
     }
 
-    printf("FIFO Server: прошло 30 секунд, завершение работы.\n");
-    close(readfd);
-
-    if (unlink(FIFO_NAME) < 0)
+    if (msgctl(msgid, IPC_RMID, 0) < 0)
     {
-        fprintf(stderr, "%s: Невозможно удалить FIFO (%s)\n", __FILE__, strerror(errno));
-        exit(-4);
+        fprintf(stderr, "%s: Ошибка удаления очереди (%s)\n", __FILE__, strerror(errno));
+        exit(-3);
     }
 
+    printf("Message Queue Server: все сообщения обработаны, очередь удалена.\n");
     return 0;
 }
 EOF
